@@ -31,6 +31,7 @@ public class DBSMPEconomy extends JavaPlugin implements Listener {
     private final Map<UUID, Integer> tradesCompleted = new HashMap<UUID, Integer>();
     private final Map<UUID, Integer> itemsSold = new HashMap<UUID, Integer>();
     private final Map<UUID, Integer> kills = new HashMap<UUID, Integer>();
+    private final Map<UUID, String> revealTags = new HashMap<UUID, String>();
     private final String shopTitle = ChatColor.DARK_GREEN + "DBSMP Item Shop";
     private final String sellTitle = ChatColor.DARK_RED + "DBSMP Sell Shop";
     private final String inventoryTitle = ChatColor.BLUE + "DBSMP Inventory";
@@ -64,6 +65,7 @@ public class DBSMPEconomy extends JavaPlugin implements Listener {
         tradesCompleted.put(id, y.getInt("stats.trades-completed", 0));
         itemsSold.put(id, y.getInt("stats.items-sold", 0));
         kills.put(id, y.getInt("stats.kills", 0));
+        revealTags.put(id, y.getString("reveal-tag", ""));
     }
 
     private void save(UUID id) {
@@ -79,6 +81,7 @@ public class DBSMPEconomy extends JavaPlugin implements Listener {
         y.set("stats.trades-completed", tradesCompleted.get(id));
         y.set("stats.items-sold", itemsSold.get(id));
         y.set("stats.kills", kills.get(id));
+        y.set("reveal-tag", revealTags.containsKey(id) ? revealTags.get(id) : "");
         try {
             y.save(file(id));
         } catch (IOException e) {
@@ -135,7 +138,96 @@ public class DBSMPEconomy extends JavaPlugin implements Listener {
         objective.getScore(ChatColor.YELLOW + "Kills").setScore(2);
         objective.getScore(ChatColor.WHITE + String.valueOf(kills.get(id))).setScore(1);
 
+        applyRevealTags(board);
         p.setScoreboard(board);
+    }
+
+    // Adds rank prefixes to player nametags on this viewer's scoreboard.
+    // A separate scoreboard is maintained for each viewer so the sidebar remains intact.
+    private void applyRevealTags(Scoreboard board) {
+        String[] ranks = {"owner", "coowner", "admin", "mod"};
+        String[] teamNames = {"dbsmpowner", "dbsmpcoowner", "dbsmpadmin", "dbsmpmod"};
+        String[] prefixes = {
+            ChatColor.RED + "[OWNER] ",
+            ChatColor.GOLD + "[CO-OWNER] ",
+            ChatColor.DARK_PURPLE + "[ADMIN] ",
+            ChatColor.GREEN + "[MOD] "
+        };
+
+        for (int i = 0; i < ranks.length; i++) {
+            org.bukkit.scoreboard.Team team = board.getTeam(teamNames[i]);
+            if (team == null) team = board.registerNewTeam(teamNames[i]);
+            team.setPrefix(prefixes[i]);
+            team.setNameTagVisibility(org.bukkit.scoreboard.NameTagVisibility.ALWAYS);
+        }
+
+        for (Player target : Bukkit.getOnlinePlayers()) {
+            UUID targetId = target.getUniqueId();
+            load(targetId);
+            String rank = revealTags.get(targetId);
+            if (rank == null || rank.isEmpty()) continue;
+
+            for (int i = 0; i < ranks.length; i++) {
+                if (ranks[i].equalsIgnoreCase(rank)) {
+                    org.bukkit.scoreboard.Team team = board.getTeam(teamNames[i]);
+                    if (team != null) team.addPlayer(target);
+                    break;
+                }
+            }
+        }
+    }
+
+    private void refreshAllScoreboards() {
+        for (Player onlinePlayer : Bukkit.getOnlinePlayers()) {
+            updateScoreboard(onlinePlayer);
+        }
+    }
+
+    private boolean revealCommand(CommandSender sender, String[] args) {
+        if (!(sender instanceof Player)) {
+            msg(sender, "Players only.");
+            return true;
+        }
+
+        Player player = (Player) sender;
+        if (args.length != 1) {
+            msg(player, "Usage: /reveal <owner|coowner|admin|mod|off>");
+            return true;
+        }
+
+        String rank = args[0].toLowerCase(Locale.ROOT);
+        if (rank.equals("off")) {
+            if (!player.hasPermission("dbsmp.reveal.off")) {
+                msg(player, "No permission.");
+                return true;
+            }
+            load(player.getUniqueId());
+            revealTags.put(player.getUniqueId(), "");
+            save(player.getUniqueId());
+            refreshAllScoreboards();
+            msg(player, "Your staff nametag has been turned off.");
+            return true;
+        }
+
+        if (!rank.equals("owner") && !rank.equals("coowner") &&
+            !rank.equals("admin") && !rank.equals("mod")) {
+            msg(player, "Usage: /reveal <owner|coowner|admin|mod|off>");
+            return true;
+        }
+
+        if (!player.hasPermission("dbsmp.reveal." + rank)) {
+            msg(player, "No permission.");
+            return true;
+        }
+
+        load(player.getUniqueId());
+        revealTags.put(player.getUniqueId(), rank);
+        save(player.getUniqueId());
+        refreshAllScoreboards();
+
+        String displayRank = rank.equals("coowner") ? "CO-OWNER" : rank.toUpperCase(Locale.ROOT);
+        msg(player, "Your nametag is now " + displayRank + ".");
+        return true;
     }
 
     @EventHandler
@@ -444,6 +536,7 @@ public class DBSMPEconomy extends JavaPlugin implements Listener {
             return true;
         }
 
+        if (cmd.equals("reveal")) return revealCommand(s, a);
         if (cmd.equals("friend") || cmd.equals("friends")) return friendCommand(s, a);
         if (cmd.equals("trade")) return tradeCommand(s, a);
         return false;
@@ -729,6 +822,6 @@ public class DBSMPEconomy extends JavaPlugin implements Listener {
         Player p = e.getPlayer();
         load(p.getUniqueId());
         save(p.getUniqueId());
-        updateScoreboard(p);
+        refreshAllScoreboards();
     }
 }
