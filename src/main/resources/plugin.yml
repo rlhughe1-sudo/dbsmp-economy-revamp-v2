@@ -33,6 +33,9 @@ commands:
   trade:
     description: Trade items and money with another player
     usage: /trade <player|accept|item|money|confirm|cancel>
+  redeem:
+    description: Redeem a DBSMP code
+    usage: /redeem <code>
   reveal:
     description: Set your DBSMP staff nametag
     usage: /reveal <owner|coowner|admin|mod|off>
