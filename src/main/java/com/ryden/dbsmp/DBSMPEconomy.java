@@ -12,6 +12,7 @@ import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.inventory.*;
 import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.enchantments.Enchantment;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scoreboard.DisplaySlot;
 import org.bukkit.scoreboard.Objective;
@@ -32,6 +33,7 @@ public class DBSMPEconomy extends JavaPlugin implements Listener {
     private final Map<UUID, Integer> itemsSold = new HashMap<UUID, Integer>();
     private final Map<UUID, Integer> kills = new HashMap<UUID, Integer>();
     private final Map<UUID, String> revealTags = new HashMap<UUID, String>();
+    private final Map<UUID, Set<String>> redeemedCodes = new HashMap<UUID, Set<String>>();
     private final String shopTitle = ChatColor.DARK_GREEN + "DBSMP Item Shop";
     private final String sellTitle = ChatColor.DARK_RED + "DBSMP Sell Shop";
     private final String inventoryTitle = ChatColor.BLUE + "DBSMP Inventory";
@@ -66,6 +68,11 @@ public class DBSMPEconomy extends JavaPlugin implements Listener {
         itemsSold.put(id, y.getInt("stats.items-sold", 0));
         kills.put(id, y.getInt("stats.kills", 0));
         revealTags.put(id, y.getString("reveal-tag", ""));
+        Set<String> usedCodes = new HashSet<String>();
+        for (String code : y.getStringList("redeemed-codes")) {
+            usedCodes.add(code.toUpperCase(Locale.ROOT));
+        }
+        redeemedCodes.put(id, usedCodes);
     }
 
     private void save(UUID id) {
@@ -82,6 +89,7 @@ public class DBSMPEconomy extends JavaPlugin implements Listener {
         y.set("stats.items-sold", itemsSold.get(id));
         y.set("stats.kills", kills.get(id));
         y.set("reveal-tag", revealTags.containsKey(id) ? revealTags.get(id) : "");
+        y.set("redeemed-codes", new ArrayList<String>(redeemedCodes.get(id)));
         try {
             y.save(file(id));
         } catch (IOException e) {
@@ -148,10 +156,10 @@ public class DBSMPEconomy extends JavaPlugin implements Listener {
         String[] ranks = {"owner", "coowner", "admin", "mod"};
         String[] teamNames = {"dbsmpowner", "dbsmpcoowner", "dbsmpadmin", "dbsmpmod"};
         String[] prefixes = {
-            ChatColor.RED + "[OWNER] ",
+            ChatColor.GREEN + "[OWNER] ",
             ChatColor.GOLD + "[CO-OWNER] ",
             ChatColor.DARK_PURPLE + "[ADMIN] ",
-            ChatColor.GREEN + "[MOD] "
+            ChatColor.RED + "[MOD] "
         };
 
         for (int i = 0; i < ranks.length; i++) {
@@ -181,6 +189,64 @@ public class DBSMPEconomy extends JavaPlugin implements Listener {
         for (Player onlinePlayer : Bukkit.getOnlinePlayers()) {
             updateScoreboard(onlinePlayer);
         }
+    }
+
+    private boolean redeemCommand(CommandSender sender, String[] args) {
+        if (!(sender instanceof Player)) {
+            msg(sender, "Players only.");
+            return true;
+        }
+        Player player = (Player) sender;
+        if (args.length != 1) {
+            msg(player, "Usage: /redeem <code>");
+            return true;
+        }
+
+        UUID id = player.getUniqueId();
+        load(id);
+        String code = args[0].toUpperCase(Locale.ROOT);
+
+        if (!code.equals("SUB") && !code.equals("DAY1") &&
+            !code.equals("LPP") && !code.equals("ULTIPICK")) {
+            msg(player, "That redeem code does not exist.");
+            return true;
+        }
+        if (redeemedCodes.get(id).contains(code)) {
+            msg(player, "You have already redeemed that code.");
+            return true;
+        }
+
+        if (code.equals("SUB")) {
+            balances.put(id, balances.get(id) + 15000.0);
+            totalEarned.put(id, totalEarned.get(id) + 15000);
+            msg(player, "Code SUB redeemed! You received $15,000.");
+        } else if (code.equals("DAY1")) {
+            balances.put(id, balances.get(id) + 1000000.0);
+            totalEarned.put(id, totalEarned.get(id) + 1000000);
+            msg(player, "Code DAY1 redeemed! You received $1,000,000.");
+        } else if (code.equals("LPP")) {
+            balances.put(id, balances.get(id) + 200000.0);
+            totalEarned.put(id, totalEarned.get(id) + 200000);
+            msg(player, "Code LPP redeemed! You received $200,000.");
+        } else if (code.equals("ULTIPICK")) {
+            if (player.getInventory().firstEmpty() == -1) {
+                msg(player, "Make room in your inventory before redeeming this code.");
+                return true;
+            }
+            ItemStack pickaxe = new ItemStack(Material.DIAMOND_PICKAXE, 1);
+            pickaxe.addUnsafeEnchantment(Enchantment.DIG_SPEED, 5);
+            pickaxe.addUnsafeEnchantment(Enchantment.DURABILITY, 3);
+            pickaxe.addUnsafeEnchantment(Enchantment.LOOT_BONUS_BLOCKS, 3);
+            ItemMeta meta = pickaxe.getItemMeta();
+            meta.setDisplayName(ChatColor.GREEN + "Ultimate Pickaxe");
+            pickaxe.setItemMeta(meta);
+            player.getInventory().addItem(pickaxe);
+            msg(player, "Code ULTIPICK redeemed! You received the Ultimate Pickaxe.");
+        }
+
+        redeemedCodes.get(id).add(code);
+        save(id);
+        return true;
     }
 
     private boolean revealCommand(CommandSender sender, String[] args) {
@@ -537,6 +603,7 @@ public class DBSMPEconomy extends JavaPlugin implements Listener {
         }
 
         if (cmd.equals("reveal")) return revealCommand(s, a);
+        if (cmd.equals("redeem")) return redeemCommand(s, a);
         if (cmd.equals("friend") || cmd.equals("friends")) return friendCommand(s, a);
         if (cmd.equals("trade")) return tradeCommand(s, a);
         return false;
