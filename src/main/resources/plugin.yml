@@ -1,6 +1,6 @@
 name: DBSMPEconomy
 main: com.ryden.dbsmp.DBSMPEconomy
-version: 1.0
+version: 1.1
 commands:
   baltop:
     description: View the richest DBSMP players
