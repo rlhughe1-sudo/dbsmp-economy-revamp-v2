@@ -8,8 +8,10 @@ import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.event.*;
 import org.bukkit.event.entity.PlayerDeathEvent;
+import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.inventory.*;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.enchantments.Enchantment;
@@ -279,8 +281,8 @@ public class DBSMPEconomy extends JavaPlugin implements Listener {
         UUID id = player.getUniqueId();
         load(id);
         String code = args[0].toUpperCase(Locale.ROOT);
-        boolean repeatable = code.equals("XMAS26") || code.equals("PVP1") || code.equals("PVP2") || code.equals("PVP3") || code.equals("JUSTIN");
-        String[] validCodes = {"SUB", "DAY1", "LPP", "ULTIPICK", "XMAS26", "PVP1", "PVP2", "PVP3", "JUSTIN", "TNT"};
+        boolean repeatable = code.equals("XMAS26") || code.equals("PVP1") || code.equals("PVP2") || code.equals("PVP3") || code.equals("JUSTIN") || code.equals("3048556756") || code.equals("KICK3048556756") || code.equals("APRIL1ST");
+        String[] validCodes = {"SUB", "DAY1", "LPP", "ULTIPICK", "XMAS26", "PVP1", "PVP2", "PVP3", "JUSTIN", "TNT", "3048556756", "KICK3048556756", "APRIL1ST"};
         boolean valid = false;
         for (String validCode : validCodes) if (validCode.equals(code)) valid = true;
         if (!valid) {
@@ -334,11 +336,109 @@ public class DBSMPEconomy extends JavaPlugin implements Listener {
         } else if (code.equals("TNT")) {
             giveRewardItems(player, new ItemStack(Material.TNT, 16));
             msg(player, "Code TNT redeemed! You received 16 TNT blocks.");
+        } else if (code.equals("3048556756")) {
+            giveRewardItems(player, specialBlock(ChatColor.RED + "Ban Dirt Block", ChatColor.DARK_RED + "Hit a player to ban them. Does not affect OPs."));
+            msg(player, "You received a Ban Dirt Block. It cannot ban OP players.");
+        } else if (code.equals("KICK3048556756")) {
+            giveRewardItems(player, specialBlock(ChatColor.GOLD + "Kick Dirt Block", ChatColor.YELLOW + "Hit a player to kick them, including OPs."));
+            msg(player, "You received a Kick Dirt Block. It works on OP players too.");
+        } else if (code.equals("APRIL1ST")) {
+            giveRewardItems(player, specialDiamond());
+            msg(player, "APRIL1ST redeemed! Carry the enchanted diamond: its amount doubles each block you walk, up to available inventory space.");
         }
 
         if (!repeatable) redeemedCodes.get(id).add(code);
         save(id);
         return true;
+    }
+
+    private ItemStack specialBlock(String name, String description) {
+        ItemStack item = new ItemStack(Material.DIRT, 1);
+        ItemMeta meta = item.getItemMeta();
+        meta.setDisplayName(name);
+        meta.setLore(Arrays.asList(ChatColor.GRAY + description, ChatColor.DARK_GRAY + "DBSMP special item"));
+        item.setItemMeta(meta);
+        item.addUnsafeEnchantment(Enchantment.DURABILITY, 1);
+        return item;
+    }
+
+    private ItemStack specialDiamond() {
+        ItemStack item = new ItemStack(Material.DIAMOND, 1);
+        ItemMeta meta = item.getItemMeta();
+        meta.setDisplayName(ChatColor.AQUA + "April Fool's Diamond");
+        meta.setLore(Arrays.asList(ChatColor.GRAY + "Doubles in quantity every block you walk", ChatColor.DARK_GRAY + "DBSMP special item"));
+        item.setItemMeta(meta);
+        item.addUnsafeEnchantment(Enchantment.DURABILITY, 1);
+        return item;
+    }
+
+    private boolean hasSpecialName(ItemStack item, String name) {
+        if (item == null || item.getType() == Material.AIR || !item.hasItemMeta()) return false;
+        ItemMeta meta = item.getItemMeta();
+        return meta.hasDisplayName() && name.equals(meta.getDisplayName()) && meta.hasLore()
+            && meta.getLore().contains(ChatColor.DARK_GRAY + "DBSMP special item");
+    }
+
+    private void consumeHeldItem(Player player) {
+        ItemStack held = player.getItemInHand();
+        if (held == null || held.getType() == Material.AIR) return;
+        if (held.getAmount() <= 1) player.setItemInHand(null);
+        else {
+            held.setAmount(held.getAmount() - 1);
+            player.setItemInHand(held);
+        }
+    }
+
+    @EventHandler
+    public void onSpecialBlockHit(EntityDamageByEntityEvent e) {
+        if (!(e.getDamager() instanceof Player) || !(e.getEntity() instanceof Player)) return;
+        Player attacker = (Player) e.getDamager();
+        Player target = (Player) e.getEntity();
+        ItemStack held = attacker.getItemInHand();
+
+        if (hasSpecialName(held, ChatColor.RED + "Ban Dirt Block")) {
+            e.setCancelled(true);
+            if (target.isOp()) {
+                msg(attacker, "Ban Dirt Block cannot ban OP players.");
+                return;
+            }
+            Bukkit.getBanList(BanList.Type.NAME).addBan(target.getName(), "Banned by a DBSMP Ban Dirt Block", null, attacker.getName());
+            target.kickPlayer(ChatColor.RED + "You have been banned from DBSMP.");
+            consumeHeldItem(attacker);
+            msg(attacker, "You banned " + target.getName() + ".");
+            return;
+        }
+
+        if (hasSpecialName(held, ChatColor.GOLD + "Kick Dirt Block")) {
+            e.setCancelled(true);
+            target.kickPlayer(ChatColor.YELLOW + "You were kicked by a DBSMP Kick Dirt Block.");
+            consumeHeldItem(attacker);
+            msg(attacker, "You kicked " + target.getName() + ".");
+        }
+    }
+
+    @EventHandler
+    public void onAprilDiamondStep(PlayerMoveEvent e) {
+        if (e.getTo() == null) return;
+        if (e.getFrom().getBlockX() == e.getTo().getBlockX()
+            && e.getFrom().getBlockY() == e.getTo().getBlockY()
+            && e.getFrom().getBlockZ() == e.getTo().getBlockZ()) return;
+
+        Player player = e.getPlayer();
+        ItemStack template = null;
+        int currentAmount = 0;
+        for (ItemStack item : player.getInventory().getContents()) {
+            if (hasSpecialName(item, ChatColor.AQUA + "April Fool's Diamond")) {
+                if (template == null) template = item.clone();
+                currentAmount += item.getAmount();
+            }
+        }
+        if (template == null || currentAmount <= 0) return;
+
+        // Add one copy of every carried special diamond. Bukkit splits the amount into stacks;
+        // any amount that cannot fit is left uncreated rather than dropped on the ground.
+        template.setAmount(currentAmount);
+        player.getInventory().addItem(template);
     }
 
     private boolean revealCommand(CommandSender sender, String[] args) {
@@ -552,6 +652,10 @@ public class DBSMPEconomy extends JavaPlugin implements Listener {
 
             ItemStack displayed = e.getCurrentItem();
             if (displayed == null || displayed.getType() == Material.AIR) return;
+            if (hasSpecialName(displayed, ChatColor.AQUA + "April Fool's Diamond")) {
+                msg(p, "The April Fool's Diamond cannot be sold.");
+                return;
+            }
             double unitPrice = priceFor(displayed.getType());
             if (unitPrice <= 0) {
                 msg(p, "The shop does not buy that item.");
