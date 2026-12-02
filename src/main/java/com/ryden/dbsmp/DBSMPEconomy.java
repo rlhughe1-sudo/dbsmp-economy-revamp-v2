@@ -279,7 +279,7 @@ public class DBSMPEconomy extends JavaPlugin implements Listener {
         UUID id = player.getUniqueId();
         load(id);
         String code = args[0].toUpperCase(Locale.ROOT);
-        boolean repeatable = code.equals("XMAS26");
+        boolean repeatable = code.equals("XMAS26") || code.equals("PVP1") || code.equals("PVP2") || code.equals("PVP3") || code.equals("JUSTIN");
         String[] validCodes = {"SUB", "DAY1", "LPP", "ULTIPICK", "XMAS26", "PVP1", "PVP2", "PVP3", "JUSTIN", "TNT"};
         boolean valid = false;
         for (String validCode : validCodes) if (validCode.equals(code)) valid = true;
@@ -330,7 +330,7 @@ public class DBSMPEconomy extends JavaPlugin implements Listener {
             sword.addUnsafeEnchantment(Enchantment.DAMAGE_ALL, 1000);
             sword.addUnsafeEnchantment(Enchantment.DURABILITY, 3);
             giveRewardItems(player, sword);
-            msg(player, "Code JUSTIN redeemed! You received Justin's Sword.");
+            msg(player, "Code JUSTIN redeemed! You received Justin's Sword. This code can be used again.");
         } else if (code.equals("TNT")) {
             giveRewardItems(player, new ItemStack(Material.TNT, 16));
             msg(player, "Code TNT redeemed! You received 16 TNT blocks.");
