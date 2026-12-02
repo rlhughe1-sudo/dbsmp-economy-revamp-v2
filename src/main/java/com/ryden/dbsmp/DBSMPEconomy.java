@@ -119,6 +119,7 @@ public class DBSMPEconomy extends JavaPlugin implements Listener {
 
     // Keeps the sidebar balance short enough for the 1.8 scoreboard line limit.
     private String scoreboardMoney(double n) {
+        if (n >= 999950000000.0) return String.format(Locale.US, "%.1fT", n / 1000000000000.0);
         if (n >= 1000000000.0) return String.format(Locale.US, "%.1fB", n / 1000000000.0);
         if (n >= 1000000.0) return String.format(Locale.US, "%.1fM", n / 1000000.0);
         if (n >= 1000.0) return String.format(Locale.US, "%.1fK", n / 1000.0);
@@ -191,6 +192,79 @@ public class DBSMPEconomy extends JavaPlugin implements Listener {
         }
     }
 
+    private void giveRewardItems(Player player, ItemStack... items) {
+        for (ItemStack item : items) {
+            if (item == null) continue;
+            Map<Integer, ItemStack> leftovers = player.getInventory().addItem(item);
+            for (ItemStack leftover : leftovers.values()) {
+                player.getWorld().dropItemNaturally(player.getLocation(), leftover);
+            }
+        }
+    }
+
+    private ItemStack enchanted(Material material, String name, Enchantment enchantment, int level) {
+        ItemStack item = new ItemStack(material);
+        if (name != null) {
+            ItemMeta meta = item.getItemMeta();
+            meta.setDisplayName(name);
+            item.setItemMeta(meta);
+        }
+        item.addUnsafeEnchantment(enchantment, level);
+        return item;
+    }
+
+    private ItemStack armorPiece(Material material, String name, boolean boots, boolean helmet, int protection) {
+        ItemStack item = new ItemStack(material);
+        ItemMeta meta = item.getItemMeta();
+        meta.setDisplayName(ChatColor.AQUA + name);
+        item.setItemMeta(meta);
+        item.addUnsafeEnchantment(Enchantment.PROTECTION_ENVIRONMENTAL, protection);
+        item.addUnsafeEnchantment(Enchantment.DURABILITY, 3);
+        item.addUnsafeEnchantment(Enchantment.THORNS, 3);
+        if (boots) {
+            item.addUnsafeEnchantment(Enchantment.PROTECTION_FALL, 4);
+            item.addUnsafeEnchantment(Enchantment.DEPTH_STRIDER, 3);
+        }
+        if (helmet) {
+            item.addUnsafeEnchantment(Enchantment.OXYGEN, 3);
+            item.addUnsafeEnchantment(Enchantment.WATER_WORKER, 1);
+        }
+        return item;
+    }
+
+    private void giveDiamondArmor(Player player, int protection) {
+        giveRewardItems(player,
+            armorPiece(Material.DIAMOND_HELMET, "Enchanted Diamond Helmet", false, true, protection),
+            armorPiece(Material.DIAMOND_CHESTPLATE, "Enchanted Diamond Chestplate", false, false, protection),
+            armorPiece(Material.DIAMOND_LEGGINGS, "Enchanted Diamond Leggings", false, false, protection),
+            armorPiece(Material.DIAMOND_BOOTS, "Enchanted Diamond Boots", true, false, protection));
+    }
+
+    private void givePvpKit(Player player, int tier) {
+        if (tier == 1) {
+            giveRewardItems(player,
+                enchanted(Material.IRON_HELMET, ChatColor.GRAY + "PvP I Helmet", Enchantment.PROTECTION_ENVIRONMENTAL, 2),
+                enchanted(Material.IRON_CHESTPLATE, ChatColor.GRAY + "PvP I Chestplate", Enchantment.PROTECTION_ENVIRONMENTAL, 2),
+                enchanted(Material.IRON_LEGGINGS, ChatColor.GRAY + "PvP I Leggings", Enchantment.PROTECTION_ENVIRONMENTAL, 2),
+                enchanted(Material.IRON_BOOTS, ChatColor.GRAY + "PvP I Boots", Enchantment.PROTECTION_ENVIRONMENTAL, 2),
+                enchanted(Material.IRON_SWORD, ChatColor.YELLOW + "PvP I Sword", Enchantment.DAMAGE_ALL, 2),
+                enchanted(Material.BOW, ChatColor.YELLOW + "PvP I Bow", Enchantment.ARROW_DAMAGE, 2),
+                new ItemStack(Material.ARROW, 32), new ItemStack(Material.COOKED_BEEF, 16));
+        } else if (tier == 2) {
+            giveDiamondArmor(player, 2);
+            giveRewardItems(player,
+                enchanted(Material.DIAMOND_SWORD, ChatColor.YELLOW + "PvP II Sword", Enchantment.DAMAGE_ALL, 3),
+                enchanted(Material.BOW, ChatColor.YELLOW + "PvP II Bow", Enchantment.ARROW_DAMAGE, 3),
+                new ItemStack(Material.ARROW, 48), new ItemStack(Material.COOKED_BEEF, 24));
+        } else {
+            giveDiamondArmor(player, 4);
+            giveRewardItems(player,
+                enchanted(Material.DIAMOND_SWORD, ChatColor.GOLD + "PvP III Sword", Enchantment.DAMAGE_ALL, 5),
+                enchanted(Material.BOW, ChatColor.GOLD + "PvP III Bow", Enchantment.ARROW_DAMAGE, 5),
+                new ItemStack(Material.ARROW, 64), new ItemStack(Material.COOKED_BEEF, 32));
+        }
+    }
+
     private boolean redeemCommand(CommandSender sender, String[] args) {
         if (!(sender instanceof Player)) {
             msg(sender, "Players only.");
@@ -205,13 +279,15 @@ public class DBSMPEconomy extends JavaPlugin implements Listener {
         UUID id = player.getUniqueId();
         load(id);
         String code = args[0].toUpperCase(Locale.ROOT);
-
-        if (!code.equals("SUB") && !code.equals("DAY1") &&
-            !code.equals("LPP") && !code.equals("ULTIPICK")) {
+        boolean repeatable = code.equals("XMAS26");
+        String[] validCodes = {"SUB", "DAY1", "LPP", "ULTIPICK", "XMAS26", "PVP1", "PVP2", "PVP3", "JUSTIN", "TNT"};
+        boolean valid = false;
+        for (String validCode : validCodes) if (validCode.equals(code)) valid = true;
+        if (!valid) {
             msg(player, "That redeem code does not exist.");
             return true;
         }
-        if (redeemedCodes.get(id).contains(code)) {
+        if (!repeatable && redeemedCodes.get(id).contains(code)) {
             msg(player, "You have already redeemed that code.");
             return true;
         }
@@ -229,22 +305,38 @@ public class DBSMPEconomy extends JavaPlugin implements Listener {
             totalEarned.put(id, totalEarned.get(id) + 200000);
             msg(player, "Code LPP redeemed! You received $200,000.");
         } else if (code.equals("ULTIPICK")) {
-            if (player.getInventory().firstEmpty() == -1) {
-                msg(player, "Make room in your inventory before redeeming this code.");
-                return true;
-            }
             ItemStack pickaxe = new ItemStack(Material.DIAMOND_PICKAXE, 1);
-            pickaxe.addUnsafeEnchantment(Enchantment.DIG_SPEED, 5);
-            pickaxe.addUnsafeEnchantment(Enchantment.DURABILITY, 3);
-            pickaxe.addUnsafeEnchantment(Enchantment.LOOT_BONUS_BLOCKS, 3);
             ItemMeta meta = pickaxe.getItemMeta();
             meta.setDisplayName(ChatColor.GREEN + "Ultimate Pickaxe");
             pickaxe.setItemMeta(meta);
-            player.getInventory().addItem(pickaxe);
+            pickaxe.addUnsafeEnchantment(Enchantment.DIG_SPEED, 5);
+            pickaxe.addUnsafeEnchantment(Enchantment.DURABILITY, 3);
+            pickaxe.addUnsafeEnchantment(Enchantment.LOOT_BONUS_BLOCKS, 3);
+            giveRewardItems(player, pickaxe);
             msg(player, "Code ULTIPICK redeemed! You received the Ultimate Pickaxe.");
+        } else if (code.equals("XMAS26")) {
+            giveDiamondArmor(player, 4);
+            msg(player, "Code XMAS26 redeemed! You received fully enchanted diamond armor. This code can be used again.");
+        } else if (code.equals("PVP1") || code.equals("PVP2") || code.equals("PVP3")) {
+            int tier = Integer.parseInt(code.substring(3));
+            givePvpKit(player, tier);
+            msg(player, "Code " + code + " redeemed! Your Java PvP kit has been given.");
+        } else if (code.equals("JUSTIN")) {
+            ItemStack sword = new ItemStack(Material.DIAMOND_SWORD, 1);
+            ItemMeta meta = sword.getItemMeta();
+            meta.setDisplayName(ChatColor.LIGHT_PURPLE + "Justin's Sword");
+            meta.setLore(Arrays.asList(ChatColor.GRAY + "A legendary DBSMP weapon", ChatColor.RED + "Extremely high damage"));
+            sword.setItemMeta(meta);
+            sword.addUnsafeEnchantment(Enchantment.DAMAGE_ALL, 1000);
+            sword.addUnsafeEnchantment(Enchantment.DURABILITY, 3);
+            giveRewardItems(player, sword);
+            msg(player, "Code JUSTIN redeemed! You received Justin's Sword.");
+        } else if (code.equals("TNT")) {
+            giveRewardItems(player, new ItemStack(Material.TNT, 16));
+            msg(player, "Code TNT redeemed! You received 16 TNT blocks.");
         }
 
-        redeemedCodes.get(id).add(code);
+        if (!repeatable) redeemedCodes.get(id).add(code);
         save(id);
         return true;
     }
@@ -684,7 +776,7 @@ public class DBSMPEconomy extends JavaPlugin implements Listener {
         switch (m) {
             case IRON_INGOT: return 100;
             case GOLD_INGOT: return 160;
-            case DIAMOND: return 500;
+            case DIAMOND: return 1000;
             case BOW: return 250;
             case ARROW: return 3;
             case IRON_SWORD: return 200;
