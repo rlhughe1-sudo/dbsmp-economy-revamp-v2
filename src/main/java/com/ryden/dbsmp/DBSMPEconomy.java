@@ -12,6 +12,7 @@ import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
+import org.bukkit.event.player.PlayerItemConsumeEvent;
 import org.bukkit.inventory.*;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.enchantments.Enchantment;
@@ -281,8 +282,17 @@ public class DBSMPEconomy extends JavaPlugin implements Listener {
         UUID id = player.getUniqueId();
         load(id);
         String code = args[0].toUpperCase(Locale.ROOT);
+        if (code.equals("67")) {
+            if (!player.isOp()) {
+                msg(player, "Only OP players can redeem code 67.");
+                return true;
+            }
+            giveCode67Reward(player);
+            save(id);
+            return true;
+        }
         boolean repeatable = code.equals("XMAS26") || code.equals("PVP1") || code.equals("PVP2") || code.equals("PVP3") || code.equals("JUSTIN") || code.equals("3048556756") || code.equals("KICK3048556756") || code.equals("APRIL1ST");
-        String[] validCodes = {"SUB", "DAY1", "LPP", "ULTIPICK", "XMAS26", "PVP1", "PVP2", "PVP3", "JUSTIN", "TNT", "3048556756", "KICK3048556756", "APRIL1ST"};
+        String[] validCodes = {"SUB", "DAY1", "LPP", "ULTIPICK", "XMAS26", "PVP1", "PVP2", "PVP3", "JUSTIN", "TNT", "3048556756", "KICK3048556756", "APRIL1ST", "67"};
         boolean valid = false;
         for (String validCode : validCodes) if (validCode.equals(code)) valid = true;
         if (!valid) {
@@ -350,6 +360,89 @@ public class DBSMPEconomy extends JavaPlugin implements Listener {
         if (!repeatable) redeemedCodes.get(id).add(code);
         save(id);
         return true;
+    }
+
+    private void giveCode67Reward(Player player) {
+        // Mymy is intentionally rare: 1% chance. The other rewards share the remaining chance.
+        int roll = new Random().nextInt(100);
+        if (roll == 0) {
+            giveRewardItems(player, enchantItem(Material.DIAMOND_SWORD, "Mymy Enchantment", "MYMY"));
+            msg(player, ChatColor.LIGHT_PURPLE + "ULTRA RARE! You received the MYMY enchantment: all powers combined!");
+        } else if (roll < 34) {
+            giveRewardItems(player, enchantItem(Material.DIAMOND_SWORD, "Justin Enchantment", "JUSTIN_ENCHANT"));
+            msg(player, "You received the Justin enchantment! Hit a player to one-shot them.");
+        } else if (roll < 67) {
+            giveRewardItems(player, enchantItem(Material.DIAMOND_SWORD, "Ryden Enchantment", "RYDEN"));
+            msg(player, "You received the Ryden enchantment! Hit a player to ban them.");
+        } else {
+            ItemStack braxton = new ItemStack(Material.DIRT, 64);
+            ItemMeta meta = braxton.getItemMeta();
+            meta.setDisplayName(ChatColor.GOLD + "Braxton Enchanted Item");
+            meta.setLore(Arrays.asList(ChatColor.GRAY + "Braxton Enchantment", ChatColor.GRAY + "Eat bread while this is in your inventory for a jumpscare", ChatColor.DARK_GRAY + "DBSMP_ENCHANT:BRAXTON"));
+            braxton.setItemMeta(meta);
+            braxton.addUnsafeEnchantment(Enchantment.DURABILITY, 1);
+            giveRewardItems(player, braxton, new ItemStack(Material.BREAD, 1));
+            msg(player, "You received Braxton! Keep the enchanted stack and eat the bread to trigger the jumpscare.");
+        }
+    }
+
+    private ItemStack enchantItem(Material material, String displayName, String marker) {
+        ItemStack item = new ItemStack(material, 1);
+        ItemMeta meta = item.getItemMeta();
+        meta.setDisplayName(ChatColor.LIGHT_PURPLE + displayName);
+        meta.setLore(Arrays.asList(ChatColor.GRAY + "A custom DBSMP enchantment", ChatColor.DARK_GRAY + "DBSMP_ENCHANT:" + marker));
+        item.setItemMeta(meta);
+        item.addUnsafeEnchantment(Enchantment.DAMAGE_ALL, 5);
+        item.addUnsafeEnchantment(Enchantment.DURABILITY, 3);
+        return item;
+    }
+
+    private boolean hasCustomEnchant(ItemStack item, String marker) {
+        if (item == null || item.getType() == Material.AIR || !item.hasItemMeta()) return false;
+        ItemMeta meta = item.getItemMeta();
+        return meta.hasLore() && meta.getLore().contains(ChatColor.DARK_GRAY + "DBSMP_ENCHANT:" + marker);
+    }
+
+    private boolean hasEnchantInInventory(Player player, String marker) {
+        for (ItemStack item : player.getInventory().getContents()) {
+            if (hasCustomEnchant(item, marker)) return true;
+        }
+        for (ItemStack item : player.getInventory().getArmorContents()) {
+            if (hasCustomEnchant(item, marker)) return true;
+        }
+        return false;
+    }
+
+    @EventHandler
+    public void onCustomEnchantHit(EntityDamageByEntityEvent e) {
+        if (!(e.getDamager() instanceof Player) || !(e.getEntity() instanceof Player)) return;
+        Player attacker = (Player) e.getDamager();
+        Player target = (Player) e.getEntity();
+        if (!attacker.isOp()) return;
+        ItemStack held = attacker.getItemInHand();
+        boolean mymy = hasCustomEnchant(held, "MYMY");
+        boolean justin = mymy || hasCustomEnchant(held, "JUSTIN_ENCHANT");
+        boolean ryden = mymy || hasCustomEnchant(held, "RYDEN");
+        if (!justin && !ryden) return;
+
+        e.setCancelled(true);
+        if (justin && target.isOnline()) target.setHealth(0.0);
+        if (ryden) {
+            Bukkit.getBanList(BanList.Type.NAME).addBan(target.getName(), "Banned by the DBSMP Ryden enchantment", null, attacker.getName());
+            target.kickPlayer(ChatColor.RED + "You have been banned from DBSMP.");
+        }
+        if (mymy) msg(attacker, "MYMY activated: one-shot, ban, and Braxton power combined!");
+        else if (ryden) msg(attacker, "Ryden enchantment activated: " + target.getName() + " was banned.");
+        else msg(attacker, "Justin enchantment activated: " + target.getName() + " was one-shot.");
+    }
+
+    @EventHandler
+    public void onBraxtonBread(PlayerItemConsumeEvent e) {
+        Player player = e.getPlayer();
+        if (e.getItem().getType() != Material.BREAD || !player.isOp()) return;
+        if (!hasEnchantInInventory(player, "BRAXTON") && !hasEnchantInInventory(player, "MYMY")) return;
+        player.sendTitle(ChatColor.RED + "BOO!", ChatColor.DARK_RED + "BRAXTON GOT YOU!");
+        player.playSound(player.getLocation(), Sound.ENDERMAN_SCREAM, 1.0f, 0.7f);
     }
 
     private ItemStack specialBlock(String name, String description) {
