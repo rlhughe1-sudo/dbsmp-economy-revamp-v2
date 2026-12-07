@@ -1,61 +1,86 @@
 name: DBSMPEconomy
 main: com.ryden.dbsmp.DBSMPEconomy
-version: 1.1
+version: 2.1.0
 commands:
-  baltop:
-    description: View the richest DBSMP players
-    usage: /baltop [page]
-  stats:
-    description: View your DBSMP statistics
   eco:
-    description: Manage player balances
+    description: Administer player balances
     usage: /eco <give|take|set> <player> <amount>
   bal:
-    description: View a balance
+    description: Check your balance
     usage: /bal [player]
   pay:
-    description: Send money to another player
+    description: Pay another player
     usage: /pay <player> <amount>
   shop:
-    description: Open the DBSMP item shop
+    description: Open the item shop
+    usage: /shop
   sell:
-    description: Open the DBSMP sell shop
-  inv:
-    description: View your inventory
-  inventory:
-    description: View your inventory
+    description: Open the sell shop
+    usage: /sell
   friend:
-    description: Manage friends
-    usage: /friend [player|accept|list]
+    description: Send or accept friend requests
+    usage: /friend <player|accept|list>
   friends:
-    description: Manage friends
-    usage: /friends [player|accept|list]
+    description: List your friends
+    usage: /friends
   trade:
-    description: Trade items and money with another player
+    description: Trade items and money
     usage: /trade <player|accept|item|money|confirm|cancel>
+  baltop:
+    description: Show the richest DBSMP players
+    usage: /baltop [page]
+  stats:
+    description: Show your DBSMP statistics
+    usage: /stats
   redeem:
     description: Redeem a DBSMP code
     usage: /redeem <code>
   reveal:
-    description: Set your DBSMP staff nametag
-    usage: /reveal <owner|coowner|admin|mod|off>
-
+    description: Set your DBSMP nametag rank
+    usage: /reveal <rank>
+  inv:
+    description: View your inventory
+    usage: /inv
+  inventory:
+    description: View your inventory
+    usage: /inventory
+  daily:
+    description: Claim your daily reward
+    usage: /daily
+  bank:
+    description: Deposit or withdraw money
+    usage: /bank <balance|deposit|withdraw> [amount]
+  auction:
+    description: List, sell, or buy auction items
+    usage: /auction <list|sell <price>|buy <id>>
+  level:
+    description: View your player level and XP
+    usage: /level
+  playtime:
+    description: View your playtime
+    usage: /playtime
+  quest:
+    description: View your daily quest
+    usage: /quest
+  crate:
+    description: Open a reward crate
+    usage: /crate [open|key]
+  sc:
+    description: Send a staff chat message
+    usage: /sc <message>
+  broadcast:
+    description: Broadcast a server announcement
+    usage: /broadcast <message>
+  tempban:
+    description: Temporarily ban a player
+    usage: /tempban <player> <duration> [reason]
+  owner:
+    description: Open the OP owner control menu
+    usage: /owner
+  customenchant:
+    description: Apply a DBSMP custom enchantment
+    usage: /customenchant <justin|ryden|braxton|mymy>
 permissions:
   dbsmp.admin:
     description: Allows economy administration
-    default: op
-  dbsmp.reveal.owner:
-    description: Allows setting the OWNER nametag
-    default: op
-  dbsmp.reveal.coowner:
-    description: Allows setting the CO-OWNER nametag
-    default: op
-  dbsmp.reveal.admin:
-    description: Allows setting the ADMIN nametag
-    default: op
-  dbsmp.reveal.mod:
-    description: Allows setting the MOD nametag
-    default: op
-  dbsmp.reveal.off:
-    description: Allows removing your staff nametag
     default: op
