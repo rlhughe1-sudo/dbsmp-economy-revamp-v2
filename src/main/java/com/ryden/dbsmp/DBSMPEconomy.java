@@ -13,6 +13,9 @@ import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerItemConsumeEvent;
+import org.bukkit.event.block.BlockBreakEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.PlayerCommandPreprocessEvent;
 import org.bukkit.inventory.*;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.enchantments.Enchantment;
@@ -37,6 +40,19 @@ public class DBSMPEconomy extends JavaPlugin implements Listener {
     private final Map<UUID, Integer> kills = new HashMap<UUID, Integer>();
     private final Map<UUID, String> revealTags = new HashMap<UUID, String>();
     private final Map<UUID, Set<String>> redeemedCodes = new HashMap<UUID, Set<String>>();
+    private final Map<UUID, Double> bankBalances = new HashMap<UUID, Double>();
+    private final Map<UUID, Integer> playerLevels = new HashMap<UUID, Integer>();
+    private final Map<UUID, Integer> playerXp = new HashMap<UUID, Integer>();
+    private final Map<UUID, Long> playMinutes = new HashMap<UUID, Long>();
+    private final Map<UUID, Long> dailyClaims = new HashMap<UUID, Long>();
+    private final Map<UUID, Integer> questKills = new HashMap<UUID, Integer>();
+    private final Map<UUID, Long> questDay = new HashMap<UUID, Long>();
+    private final Map<UUID, Integer> crateKeys = new HashMap<UUID, Integer>();
+    private final Map<Integer, AuctionListing> auctions = new LinkedHashMap<Integer, AuctionListing>();
+    private int nextAuctionId = 1;
+    private File auctionFile;
+    private final String ownerMenuTitle = ChatColor.DARK_RED + "DBSMP Owner Control";
+    private final String auctionTitle = ChatColor.DARK_GREEN + "DBSMP Auction House";
     private final String shopTitle = ChatColor.DARK_GREEN + "DBSMP Item Shop";
     private final String sellTitle = ChatColor.DARK_RED + "DBSMP Sell Shop";
     private final String inventoryTitle = ChatColor.BLUE + "DBSMP Inventory";
@@ -44,7 +60,25 @@ public class DBSMPEconomy extends JavaPlugin implements Listener {
     public void onEnable() {
         dataDir = new File(getDataFolder(), "players");
         if (!dataDir.exists()) dataDir.mkdirs();
+        auctionFile = new File(getDataFolder(), "auctions.yml");
+        loadAuctions();
         getServer().getPluginManager().registerEvents(this, this);
+        getServer().getScheduler().runTaskTimer(this, new Runnable() {
+            public void run() {
+                for (Player player : Bukkit.getOnlinePlayers()) {
+                    UUID id = player.getUniqueId(); load(id);
+                    playMinutes.put(id, playMinutes.get(id) + 1L);
+                    playerXp.put(id, playerXp.get(id) + 1);
+                    if (playMinutes.get(id) > 0 && playMinutes.get(id) % 60L == 0L) {
+                        balances.put(id, balances.get(id) + 2500.0);
+                        totalEarned.put(id, totalEarned.get(id) + 2500);
+                        msg(player, "Playtime reward! You earned $2,500 for reaching " + (playMinutes.get(id) / 60L) + " hours.");
+                    }
+                    checkLevel(player);
+                    save(id);
+                }
+            }
+        }, 1200L, 1200L);
         getLogger().info("DBSMP Economy enabled. Player data is saved by UUID and is not reset by bans.");
     }
 
@@ -71,6 +105,14 @@ public class DBSMPEconomy extends JavaPlugin implements Listener {
         itemsSold.put(id, y.getInt("stats.items-sold", 0));
         kills.put(id, y.getInt("stats.kills", 0));
         revealTags.put(id, y.getString("reveal-tag", ""));
+        bankBalances.put(id, y.getDouble("bank", 0.0));
+        playerLevels.put(id, y.getInt("progress.level", 1));
+        playerXp.put(id, y.getInt("progress.xp", 0));
+        playMinutes.put(id, y.getLong("progress.play-minutes", 0L));
+        dailyClaims.put(id, y.getLong("daily-last-claim", 0L));
+        questKills.put(id, y.getInt("quest.kills", 0));
+        questDay.put(id, y.getLong("quest.day", System.currentTimeMillis() / 86400000L));
+        crateKeys.put(id, y.getInt("crate.keys", 0));
         Set<String> usedCodes = new HashSet<String>();
         for (String code : y.getStringList("redeemed-codes")) {
             usedCodes.add(code.toUpperCase(Locale.ROOT));
@@ -92,6 +134,14 @@ public class DBSMPEconomy extends JavaPlugin implements Listener {
         y.set("stats.items-sold", itemsSold.get(id));
         y.set("stats.kills", kills.get(id));
         y.set("reveal-tag", revealTags.containsKey(id) ? revealTags.get(id) : "");
+        y.set("bank", bankBalances.get(id));
+        y.set("progress.level", playerLevels.get(id));
+        y.set("progress.xp", playerXp.get(id));
+        y.set("progress.play-minutes", playMinutes.get(id));
+        y.set("daily-last-claim", dailyClaims.get(id));
+        y.set("quest.kills", questKills.get(id));
+        y.set("quest.day", questDay.get(id));
+        y.set("crate.keys", crateKeys.get(id));
         y.set("redeemed-codes", new ArrayList<String>(redeemedCodes.get(id)));
         try {
             y.save(file(id));
@@ -589,6 +639,17 @@ public class DBSMPEconomy extends JavaPlugin implements Listener {
         UUID id = killer.getUniqueId();
         load(id);
         kills.put(id, kills.get(id) + 1);
+        playerXp.put(id, playerXp.get(id) + 25);
+        long today = System.currentTimeMillis() / 86400000L;
+        if (questDay.get(id) != today) { questDay.put(id, today); questKills.put(id, 0); }
+        questKills.put(id, questKills.get(id) + 1);
+        if (questKills.get(id) == 3) {
+            balances.put(id, balances.get(id) + 10000.0);
+            totalEarned.put(id, totalEarned.get(id) + 10000);
+            playerXp.put(id, playerXp.get(id) + 100);
+            msg(killer, "Daily quest completed! You earned $10,000 and 100 XP.");
+        }
+        checkLevel(killer);
         save(id);
     }
 
@@ -785,8 +846,125 @@ public class DBSMPEconomy extends JavaPlugin implements Listener {
         }
     }
 
+    private void checkLevel(Player p) {
+        UUID id = p.getUniqueId(); load(id);
+        int level = playerLevels.get(id), xp = playerXp.get(id);
+        int needed = level * 100;
+        while (xp >= needed) { xp -= needed; level++; msg(p, "Level up! You are now level " + level + "."); }
+        playerXp.put(id, xp); playerLevels.put(id, level);
+    }
+
+    private void loadAuctions() {
+        if (auctionFile == null) return;
+        YamlConfiguration y = YamlConfiguration.loadConfiguration(auctionFile);
+        nextAuctionId = y.getInt("next-id", 1);
+        for (String key : y.getKeys(false)) {
+            if (!key.startsWith("listing.")) continue;
+            try {
+                int id = Integer.parseInt(key.substring(8));
+                String owner = y.getString(key + ".owner");
+                double price = y.getDouble(key + ".price");
+                ItemStack item = y.getItemStack(key + ".item");
+                if (owner != null && item != null && price > 0) auctions.put(id, new AuctionListing(id, owner, price, item));
+            } catch (Exception ignored) {}
+        }
+    }
+
+    private void saveAuctions() {
+        YamlConfiguration y = new YamlConfiguration(); y.set("next-id", nextAuctionId);
+        for (AuctionListing listing : auctions.values()) {
+            String key = "listing." + listing.id;
+            y.set(key + ".owner", listing.owner); y.set(key + ".price", listing.price); y.set(key + ".item", listing.item);
+        }
+        try { y.save(auctionFile); } catch (IOException ex) { getLogger().warning("Could not save auctions: " + ex.getMessage()); }
+    }
+
+    private static class AuctionListing {
+        final int id; final String owner; final double price; final ItemStack item;
+        AuctionListing(int id, String owner, double price, ItemStack item) { this.id=id; this.owner=owner; this.price=price; this.item=item.clone(); }
+    }
+
+    private long parseDuration(String raw) {
+        try {
+            String value = raw.toLowerCase(Locale.ROOT);
+            long multiplier;
+            char suffix = value.charAt(value.length()-1);
+            if (suffix == 's') multiplier=1000L;
+            else if (suffix == 'm') multiplier=60000L;
+            else if (suffix == 'h') multiplier=3600000L;
+            else if (suffix == 'd') multiplier=86400000L;
+            else if (suffix == 'w') multiplier=604800000L;
+            else return -1L;
+            long amount = Long.parseLong(value.substring(0, value.length()-1));
+            if (amount < 1 || amount > 100000) return -1L;
+            return amount * multiplier;
+        } catch (Exception ex) { return -1L; }
+    }
+
+    private void openOwnerMenu(Player p) {
+        if (!p.isOp()) { msg(p, "Only server OPs can open the owner menu."); return; }
+        Inventory inv = Bukkit.createInventory(null, 27, ownerMenuTitle);
+        inv.setItem(10, menuItem(Material.DIAMOND, ChatColor.AQUA + "Broadcast", Arrays.asList(ChatColor.GRAY + "Broadcast a server announcement", ChatColor.YELLOW + "Use /broadcast <message>")));
+        inv.setItem(11, menuItem(Material.WATCH, ChatColor.YELLOW + "Set Day", Arrays.asList(ChatColor.GRAY + "Change the world time to day")));
+        inv.setItem(12, menuItem(Material.REDSTONE, ChatColor.RED + "Set Night", Arrays.asList(ChatColor.GRAY + "Change the world time to night")));
+        inv.setItem(13, menuItem(Material.WATER_BUCKET, ChatColor.BLUE + "Clear Weather", Arrays.asList(ChatColor.GRAY + "Clear weather in all worlds")));
+        inv.setItem(14, menuItem(Material.BOOK, ChatColor.GREEN + "Timed Ban Help", Arrays.asList(ChatColor.GRAY + "/tempban <player> <duration> [reason]", ChatColor.GRAY + "Examples: 10m, 2h, 7d")));
+        inv.setItem(15, menuItem(Material.PAPER, ChatColor.GOLD + "Staff Chat", Arrays.asList(ChatColor.GRAY + "Use /sc <message>")));
+        inv.setItem(16, menuItem(Material.BARRIER, ChatColor.DARK_RED + "Close", Arrays.asList(ChatColor.GRAY + "Close this menu")));
+        p.openInventory(inv);
+    }
+
+    private boolean featureCommand(CommandSender sender, String cmd, String[] a) {
+        if (cmd.equals("owner")) { if (sender instanceof Player) openOwnerMenu((Player)sender); else msg(sender,"Players only."); return true; }
+        if (cmd.equals("daily")) {
+            if (!(sender instanceof Player)) return true; Player p=(Player)sender; UUID id=p.getUniqueId(); load(id);
+            long now=System.currentTimeMillis(), last=dailyClaims.get(id);
+            if (now-last < 86400000L) { long left=86400000L-(now-last); msg(p,"Daily reward available in " + (left/3600000L) + "h " + ((left/60000L)%60) + "m."); return true; }
+            balances.put(id,balances.get(id)+5000.0); totalEarned.put(id,totalEarned.get(id)+5000); dailyClaims.put(id,now); save(id); msg(p,"Daily reward claimed: $5,000!"); return true;
+        }
+        if (cmd.equals("bank")) {
+            if (!(sender instanceof Player)) return true; Player p=(Player)sender; UUID id=p.getUniqueId(); load(id);
+            if (a.length==0 || a[0].equalsIgnoreCase("balance")) { msg(p,"Bank balance: $"+money(bankBalances.get(id))+" | Wallet: $"+money(balances.get(id))); return true; }
+            if (a.length!=2 || !amount(a[1]) || !(a[0].equalsIgnoreCase("deposit")||a[0].equalsIgnoreCase("withdraw"))) { msg(p,"Usage: /bank <balance|deposit|withdraw> [amount]"); return true; }
+            double v=Double.parseDouble(a[1]);
+            if (a[0].equalsIgnoreCase("deposit")) { if(balances.get(id)<v){msg(p,"Not enough wallet money.");return true;} balances.put(id,balances.get(id)-v); bankBalances.put(id,bankBalances.get(id)+v); }
+            else { if(bankBalances.get(id)<v){msg(p,"Not enough money in your bank.");return true;} bankBalances.put(id,bankBalances.get(id)-v); balances.put(id,balances.get(id)+v); }
+            save(id); msg(p,"Wallet: $"+money(balances.get(id))+" | Bank: $"+money(bankBalances.get(id))); return true;
+        }
+        if (cmd.equals("auction")) {
+            if (!(sender instanceof Player)) return true; Player p=(Player)sender;
+            if(a.length==2 && a[0].equalsIgnoreCase("sell") && amount(a[1])) { ItemStack hand=p.getItemInHand(); if(hand==null||hand.getType()==Material.AIR){msg(p,"Hold the item to auction.");return true;} double price=Double.parseDouble(a[1]); int id=nextAuctionId++; auctions.put(id,new AuctionListing(id,p.getName(),price,hand)); p.setItemInHand(null); saveAuctions(); msg(p,"Listed item as auction #"+id+" for $"+money(price)+"."); return true; }
+            if(a.length==1 && a[0].equalsIgnoreCase("list")) { msg(p,"Auction listings:"); if(auctions.isEmpty()) msg(p,"No active listings."); for(AuctionListing l:auctions.values()) msg(p,"#"+l.id+" "+l.item.getAmount()+"x "+l.item.getType()+" - $"+money(l.price)+" by "+l.owner+" | /auction buy "+l.id); return true; }
+            if(a.length==2 && a[0].equalsIgnoreCase("buy")) { int id; try{id=Integer.parseInt(a[1]);}catch(Exception ex){msg(p,"Invalid auction ID.");return true;} AuctionListing l=auctions.get(id); if(l==null){msg(p,"That listing no longer exists.");return true;} UUID buyer=p.getUniqueId(); load(buyer); if(balances.get(buyer)<l.price){msg(p,"Not enough money.");return true;} if(p.getInventory().firstEmpty()==-1){msg(p,"Your inventory is full.");return true;} balances.put(buyer,balances.get(buyer)-l.price); OfflinePlayer ownerRecord=Bukkit.getOfflinePlayer(l.owner); UUID ownerId=ownerRecord.getUniqueId(); load(ownerId); balances.put(ownerId,balances.get(ownerId)+l.price); save(ownerId); Player owner=online(l.owner); if(owner!=null)msg(owner,"Your auction #"+id+" sold."); p.getInventory().addItem(l.item.clone()); auctions.remove(id);saveAuctions();save(buyer);msg(p,"Purchased auction #"+id+".");return true; }
+            msg(p,"Usage: /auction <list|sell <price>|buy <id>>"); return true;
+        }
+        if (cmd.equals("level") || cmd.equals("playtime")) { if(!(sender instanceof Player))return true; Player p=(Player)sender;load(p.getUniqueId()); if(cmd.equals("level"))msg(p,"Level "+playerLevels.get(p.getUniqueId())+" | XP "+playerXp.get(p.getUniqueId())+"/"+(playerLevels.get(p.getUniqueId())*100)); else msg(p,"Playtime: "+(playMinutes.get(p.getUniqueId())/60)+"h "+(playMinutes.get(p.getUniqueId())%60)+"m"); return true; }
+        if (cmd.equals("quest")) { if(!(sender instanceof Player))return true; Player p=(Player)sender;load(p.getUniqueId()); int k=questKills.get(p.getUniqueId()); msg(p,"Daily quest: Get 3 player kills. Progress: "+Math.min(k,3)+"/3. Reward: $10,000 and 100 XP."); if(k>=3){msg(p,"Quest already completed today or awaiting reset.");} return true; }
+        if (cmd.equals("crate")) { if(!(sender instanceof Player))return true; Player p=(Player)sender;UUID id=p.getUniqueId();load(id); if(a.length==1&&a[0].equalsIgnoreCase("key")){crateKeys.put(id,crateKeys.get(id)+1);save(id);msg(p,"You received 1 crate key.");return true;} if(a.length==0||a[0].equalsIgnoreCase("open")){if(crateKeys.get(id)<=0){msg(p,"You need a crate key. Use /crate key if enabled by staff.");return true;}crateKeys.put(id,crateKeys.get(id)-1);int roll=new Random().nextInt(4);if(roll==0){balances.put(id,balances.get(id)+10000);msg(p,"Crate reward: $10,000!");}else if(roll==1){giveRewardItems(p,new ItemStack(Material.DIAMOND,8));msg(p,"Crate reward: 8 diamonds!");}else if(roll==2){playerXp.put(id,playerXp.get(id)+100);checkLevel(p);msg(p,"Crate reward: 100 XP!");}else{giveRewardItems(p,new ItemStack(Material.GOLDEN_APPLE,3));msg(p,"Crate reward: 3 golden apples!");}save(id);return true;}msg(p,"Usage: /crate [open|key]");return true; }
+        if (cmd.equals("sc")) { if(!(sender instanceof Player)||!sender.isOp()){msg(sender,"Only OP staff can use staff chat.");return true;} if(a.length==0){msg(sender,"Usage: /sc <message>");return true;} String message=ChatColor.DARK_RED+"[STAFF] "+ChatColor.RED+sender.getName()+ChatColor.GRAY+": "+String.join(" ",a);for(Player pl:Bukkit.getOnlinePlayers())if(pl.isOp())pl.sendMessage(message);return true; }
+        if (cmd.equals("broadcast")) { if(!sender.isOp()){msg(sender,"Only OPs can broadcast.");return true;} if(a.length==0){msg(sender,"Usage: /broadcast <message>");return true;} Bukkit.broadcastMessage(ChatColor.GOLD+"[DBSMP] "+ChatColor.YELLOW+String.join(" ",a));return true; }
+        if (cmd.equals("tempban")) { if(!sender.isOp()){msg(sender,"Only OPs can use timed bans.");return true;} if(a.length<2){msg(sender,"Usage: /tempban <player> <duration> [reason]");return true;} long duration=parseDuration(a[1]); if(duration<0){msg(sender,"Invalid duration. Use 10m, 2h, 7d, or 1w.");return true;} OfflinePlayer target=Bukkit.getOfflinePlayer(a[0]); Date expiry=new Date(System.currentTimeMillis()+duration); String reason=a.length>2?String.join(" ",Arrays.copyOfRange(a,2,a.length)):"Temporary DBSMP ban"; Bukkit.getBanList(BanList.Type.NAME).addBan(a[0],reason,expiry,sender.getName()); Player onlineTarget=online(a[0]); if(onlineTarget!=null)onlineTarget.kickPlayer(ChatColor.RED+"Temporarily banned from DBSMP.\nReason: "+reason+"\nExpires: "+expiry.toString()); msg(sender,a[0]+" banned until "+expiry.toString()+".");return true; }
+        if (cmd.equals("customenchant")) { if(!(sender instanceof Player)||!sender.isOp()){msg(sender,"Only OPs can apply custom enchantments.");return true;} Player p=(Player)sender; if(a.length!=1){msg(p,"Usage: /customenchant <justin|ryden|braxton|mymy>");return true;} ItemStack item=p.getItemInHand();if(item==null||item.getType()==Material.AIR){msg(p,"Hold any item first.");return true;}String type=a[0].toUpperCase(Locale.ROOT);if(!Arrays.asList("JUSTIN","RYDEN","BRAXTON","MYMY").contains(type)){msg(p,"Unknown enchantment.");return true;}ItemMeta meta=item.getItemMeta();List<String> lore=meta.hasLore()?new ArrayList<String>(meta.getLore()):new ArrayList<String>();lore.add(ChatColor.DARK_GRAY+"DBSMP_ENCHANT:"+(type.equals("JUSTIN")?"JUSTIN_ENCHANT":type));meta.setLore(lore);meta.setDisplayName(ChatColor.LIGHT_PURPLE+type+" Enchanted "+item.getType().toString());item.setItemMeta(meta);item.addUnsafeEnchantment(Enchantment.DURABILITY,1);p.setItemInHand(item);msg(p,type+" enchantment applied.");return true; }
+        return false;
+    }
+
+    @EventHandler
+    public void onOwnerMenuClick(InventoryClickEvent e) {
+        if (e.getView()==null || !ownerMenuTitle.equals(e.getView().getTitle())) return;
+        e.setCancelled(true); if(!(e.getWhoClicked() instanceof Player))return; Player p=(Player)e.getWhoClicked(); if(!p.isOp()) {p.closeInventory();return;}
+        int slot=e.getRawSlot();
+        if(slot==10){msg(p,"Use /broadcast <message> to announce to the server.");}
+        else if(slot==11){for(World w:Bukkit.getWorlds())w.setTime(1000L);msg(p,"Set daytime in all worlds.");}
+        else if(slot==12){for(World w:Bukkit.getWorlds())w.setTime(13000L);msg(p,"Set nighttime in all worlds.");}
+        else if(slot==13){for(World w:Bukkit.getWorlds()){w.setStorm(false);w.setThundering(false);}msg(p,"Cleared weather in all worlds.");}
+        else if(slot==14){msg(p,"Use /tempban <player> <duration> [reason]. Durations: 10m, 2h, 7d, 1w.");}
+        else if(slot==15){msg(p,"Use /sc <message> for private staff chat.");}
+        else if(slot==16)p.closeInventory();
+    }
+
     public boolean onCommand(CommandSender s, Command c, String label, String[] a) {
         String cmd = c.getName().toLowerCase();
+        if (featureCommand(s, cmd, a)) return true;
 
         if (cmd.equals("baltop")) {
             int page = 1;
@@ -1172,6 +1350,9 @@ public class DBSMPEconomy extends JavaPlugin implements Listener {
         Trade(UUID x, UUID y) { a = x; b = y; }
         UUID other(UUID id) { return id.equals(a) ? b : a; }
     }
+
+    @EventHandler
+    public void onQuit(PlayerQuitEvent e) { save(e.getPlayer().getUniqueId()); }
 
     @EventHandler
     public void onJoin(PlayerJoinEvent e) {
