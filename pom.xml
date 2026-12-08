@@ -1,58 +1,113 @@
-
-<project xmlns="http://maven.apache.org/POM/4.0.0"
-         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
-         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
-
-    <modelVersion>4.0.0</modelVersion>
-
-    <groupId>com.ryden</groupId>
-    <artifactId>DBSMPEconomy</artifactId>
-    <version>1.0.0</version>
-    <packaging>jar</packaging>
-
-    <name>DBSMPEconomy</name>
-
-    <properties>
-        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-        <maven.compiler.source>1.8</maven.compiler.source>
-        <maven.compiler.target>1.8</maven.compiler.target>
-    </properties>
-
-    <repositories>
-        <repository>
-            <id>spigot-repo</id>
-            <url>https://hub.spigotmc.org/nexus/content/repositories/snapshots/</url>
-        </repository>
-    </repositories>
-
-    <dependencies>
-        <dependency>
-            <groupId>org.spigotmc</groupId>
-            <artifactId>spigot-api</artifactId>
-            <version>1.8.8-R0.1-SNAPSHOT</version>
-            <scope>provided</scope>
-            <exclusions>
-                <exclusion>
-                    <groupId>net.md-5</groupId>
-                    <artifactId>bungeecord-chat</artifactId>
-                </exclusion>
-            </exclusions>
-        </dependency>
-    </dependencies>
-
-    <build>
-        <finalName>DBSMPEconomy</finalName>
-        <plugins>
-            <plugin>
-                <groupId>org.apache.maven.plugins</groupId>
-                <artifactId>maven-compiler-plugin</artifactId>
-                <version>3.11.0</version>
-                <configuration>
-                    <source>1.8</source>
-                    <target>1.8</target>
-                </configuration>
-            </plugin>
-        </plugins>
-    </build>
-
-</project>
+name: DBSMPEconomy
+main: com.ryden.dbsmp.DBSMPEconomy
+version: 2.1.0
+commands:
+  eco:
+    description: Administer player balances
+    usage: /eco <give|take|set> <player> <amount>
+  bal:
+    description: Check your balance
+    usage: /bal [player]
+  pay:
+    description: Pay another player
+    usage: /pay <player> <amount>
+  shop:
+    description: Open the item shop
+    usage: /shop
+  sell:
+    description: Sell items
+    usage: /sell
+  friend:
+    description: Send or accept friend requests
+    usage: /friend <player|accept|list>
+  friends:
+    description: List your friends
+    usage: /friends
+  trade:
+    description: Trade items and money
+    usage: /trade <player|accept|item|money|confirm|cancel>
+  baltop:
+    description: Show the richest DBSMP players
+    usage: /baltop [page]
+  stats:
+    description: Show your DBSMP statistics
+    usage: /stats
+  owner:
+    description: Open the OP owner menu
+    usage: /owner
+  daily:
+    description: Claim daily reward
+    usage: /daily
+  bank:
+    description: Manage your bank
+    usage: /bank <balance|deposit|withdraw> [amount]
+  auction:
+    description: Use the auction house
+    usage: /auction <list|sell <price>|buy <id>>
+  level:
+    description: View your level and XP
+    usage: /level
+  playtime:
+    description: View playtime
+    usage: /playtime
+  quest:
+    description: View daily quest
+    usage: /quest
+  crate:
+    description: Open a crate
+    usage: /crate [open|key]
+  keyshop:
+    description: Buy crate keys with DBSMP money
+    usage: /keyshop [info|buy [amount]]
+  npc:
+    description: Spawn and fight battle NPCs
+    usage: /npc <spawn|remove> [easy|normal|hard]
+  base:
+    description: Save or teleport to your base
+    usage: /base [set|delete|info]
+  sc:
+    description: Private staff chat
+    usage: /sc <message>
+  broadcast:
+    description: Broadcast a server message
+    usage: /broadcast <message>
+  tempban:
+    description: Temporarily ban a player
+    usage: /tempban <player> <duration> [reason]
+  customenchant:
+    description: Apply a DBSMP custom enchantment
+    usage: /customenchant <justin|ryden|braxton|mymy>
+  reveal:
+    description: Set your staff nametag
+    usage: /reveal <owner|coowner|admin|mod|off>
+  april:
+    description: Toggle April Fool's Diamond duplication
+    usage: /april <on|off>
+  redeem:
+    description: Redeem DBSMP reward codes
+    usage: /redeem <code>
+  inv:
+    description: View your inventory
+    usage: /inv
+  inventory:
+    description: View your inventory
+    usage: /inventory
+permissions:
+  dbsmp.admin:
+    description: Allows economy administration
+    default: op
+  dbsmp.reveal.owner:
+    description: Allows the owner nametag
+    default: op
+  dbsmp.reveal.coowner:
+    description: Allows the co-owner nametag
+    default: op
+  dbsmp.reveal.admin:
+    description: Allows the admin nametag
+    default: op
+  dbsmp.reveal.mod:
+    description: Allows the moderator nametag
+    default: op
+  dbsmp.reveal.off:
+    description: Allows disabling the staff nametag
+    default: op
