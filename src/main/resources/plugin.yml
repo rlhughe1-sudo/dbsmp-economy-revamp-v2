@@ -87,4 +87,3 @@ permissions:
   dbsmp.admin:
     description: Allows economy administration
     default: op
-  
