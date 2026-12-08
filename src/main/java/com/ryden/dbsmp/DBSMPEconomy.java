@@ -884,14 +884,18 @@ public class DBSMPEconomy extends JavaPlugin implements Listener {
         if (auctionFile == null) return;
         YamlConfiguration y = YamlConfiguration.loadConfiguration(auctionFile);
         nextAuctionId = y.getInt("next-id", 1);
-        for (String key : y.getKeys(false)) {
-            if (!key.startsWith("listing.")) continue;
+        org.bukkit.configuration.ConfigurationSection listings = y.getConfigurationSection("listing");
+        if (listings == null) return;
+        for (String rawId : listings.getKeys(false)) {
             try {
-                int id = Integer.parseInt(key.substring(8));
+                int id = Integer.parseInt(rawId);
+                String key = "listing." + rawId;
                 String owner = y.getString(key + ".owner");
                 double price = y.getDouble(key + ".price");
                 ItemStack item = y.getItemStack(key + ".item");
-                if (owner != null && item != null && price > 0) auctions.put(id, new AuctionListing(id, owner, price, item));
+                if (owner != null && item != null && price > 0) {
+                    auctions.put(id, new AuctionListing(id, owner, price, item));
+                }
             } catch (Exception ignored) {}
         }
     }
@@ -1495,7 +1499,18 @@ public class DBSMPEconomy extends JavaPlugin implements Listener {
     }
 
     @EventHandler
-    public void onQuit(PlayerQuitEvent e) { save(e.getPlayer().getUniqueId()); }
+    public void onQuit(PlayerQuitEvent e) {
+        UUID id = e.getPlayer().getUniqueId();
+        Trade activeTrade = trades.get(id);
+        if (activeTrade != null) {
+            cancelTrade(activeTrade, "Trade cancelled because a player disconnected. Your offered items were returned where possible.");
+        }
+        tradeRequests.remove(id);
+        for (Map.Entry<UUID, UUID> request : new HashMap<UUID, UUID>(tradeRequests).entrySet()) {
+            if (id.equals(request.getValue())) tradeRequests.remove(request.getKey());
+        }
+        save(id);
+    }
 
     @EventHandler
     public void onJoin(PlayerJoinEvent e) {
