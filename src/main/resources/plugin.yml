@@ -15,7 +15,7 @@ commands:
     description: Open the item shop
     usage: /shop
   sell:
-    description: Open the sell shop
+    description: Sell items
     usage: /sell
   friend:
     description: Send or accept friend requests
@@ -32,55 +32,59 @@ commands:
   stats:
     description: Show your DBSMP statistics
     usage: /stats
-  redeem:
-    description: Redeem a DBSMP code
-    usage: /redeem <code>
-  reveal:
-    description: Set your DBSMP nametag rank
-    usage: /reveal <rank>
-  inv:
-    description: View your inventory
-    usage: /inv
-  inventory:
-    description: View your inventory
-    usage: /inventory
+  owner:
+    description: Open the OP owner menu
+    usage: /owner
   daily:
-    description: Claim your daily reward
+    description: Claim daily reward
     usage: /daily
   bank:
-    description: Deposit or withdraw money
+    description: Manage your bank
     usage: /bank <balance|deposit|withdraw> [amount]
   auction:
-    description: List, sell, or buy auction items
+    description: Use the auction house
     usage: /auction <list|sell <price>|buy <id>>
   level:
-    description: View your player level and XP
+    description: View your level and XP
     usage: /level
   playtime:
-    description: View your playtime
+    description: View playtime
     usage: /playtime
   quest:
-    description: View your daily quest
+    description: View daily quest
     usage: /quest
   crate:
-    description: Open a reward crate
+    description: Open a crate
     usage: /crate [open|key]
+  keyshop:
+    description: Buy crate keys with DBSMP money
+    usage: /keyshop [info|buy [amount]]
+  npc:
+    description: Spawn and fight battle NPCs
+    usage: /npc <spawn|remove> [easy|normal|hard]
+  base:
+    description: Save or teleport to your base
+    usage: /base [set|delete|info]
   sc:
-    description: Send a staff chat message
+    description: Private staff chat
     usage: /sc <message>
   broadcast:
-    description: Broadcast a server announcement
+    description: Broadcast a server message
     usage: /broadcast <message>
   tempban:
     description: Temporarily ban a player
     usage: /tempban <player> <duration> [reason]
-  owner:
-    description: Open the OP owner control menu
-    usage: /owner
   customenchant:
     description: Apply a DBSMP custom enchantment
     usage: /customenchant <justin|ryden|braxton|mymy>
+  reveal:
+    description: Set your staff nametag
+    usage: /reveal <owner|coowner|admin|mod|off>
+  april:
+    description: Toggle April Fool's Diamond duplication
+    usage: /april <on|off>
 permissions:
   dbsmp.admin:
     description: Allows economy administration
     default: op
+  
