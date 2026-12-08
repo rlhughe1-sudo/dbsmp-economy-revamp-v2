@@ -6,9 +6,13 @@ import org.bukkit.*;
 import org.bukkit.command.*;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
+import org.bukkit.entity.Zombie;
+import org.bukkit.entity.Creature;
+import org.bukkit.entity.Entity;
 import org.bukkit.event.*;
 import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
+import org.bukkit.event.entity.EntityDeathEvent;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
@@ -49,7 +53,11 @@ public class DBSMPEconomy extends JavaPlugin implements Listener {
     private final Map<UUID, Long> questDay = new HashMap<UUID, Long>();
     private final Map<UUID, Integer> crateKeys = new HashMap<UUID, Integer>();
     private final Map<Integer, AuctionListing> auctions = new LinkedHashMap<Integer, AuctionListing>();
+    private final Map<UUID, UUID> battleNpcOwners = new HashMap<UUID, UUID>();
+    private final Map<UUID, Integer> battleNpcRewards = new HashMap<UUID, Integer>();
+    private final Map<UUID, Location> savedBases = new HashMap<UUID, Location>();
     private int nextAuctionId = 1;
+    private boolean aprilDiamondsEnabled = false;
     private File auctionFile;
     private final String ownerMenuTitle = ChatColor.DARK_RED + "DBSMP Owner Control";
     private final String auctionTitle = ChatColor.DARK_GREEN + "DBSMP Auction House";
@@ -113,6 +121,12 @@ public class DBSMPEconomy extends JavaPlugin implements Listener {
         questKills.put(id, y.getInt("quest.kills", 0));
         questDay.put(id, y.getLong("quest.day", System.currentTimeMillis() / 86400000L));
         crateKeys.put(id, y.getInt("crate.keys", 0));
+        String baseWorld = y.getString("base.world", "");
+        World savedWorld = baseWorld.isEmpty() ? null : Bukkit.getWorld(baseWorld);
+        if (savedWorld != null && y.contains("base.x")) {
+            savedBases.put(id, new Location(savedWorld, y.getDouble("base.x"), y.getDouble("base.y"),
+                y.getDouble("base.z"), (float)y.getDouble("base.yaw"), (float)y.getDouble("base.pitch")));
+        }
         Set<String> usedCodes = new HashSet<String>();
         for (String code : y.getStringList("redeemed-codes")) {
             usedCodes.add(code.toUpperCase(Locale.ROOT));
@@ -142,6 +156,12 @@ public class DBSMPEconomy extends JavaPlugin implements Listener {
         y.set("quest.kills", questKills.get(id));
         y.set("quest.day", questDay.get(id));
         y.set("crate.keys", crateKeys.get(id));
+        Location base = savedBases.get(id);
+        if (base != null && base.getWorld() != null) {
+            y.set("base.world", base.getWorld().getName());
+            y.set("base.x", base.getX()); y.set("base.y", base.getY()); y.set("base.z", base.getZ());
+            y.set("base.yaw", base.getYaw()); y.set("base.pitch", base.getPitch());
+        }
         y.set("redeemed-codes", new ArrayList<String>(redeemedCodes.get(id)));
         try {
             y.save(file(id));
@@ -468,6 +488,10 @@ public class DBSMPEconomy extends JavaPlugin implements Listener {
         if (!(e.getDamager() instanceof Player) || !(e.getEntity() instanceof Player)) return;
         Player attacker = (Player) e.getDamager();
         Player target = (Player) e.getEntity();
+        if (isOneShotSword(attacker.getItemInHand())) {
+            e.setDamage(2048.0);
+            return;
+        }
         if (!attacker.isOp()) return;
         ItemStack held = attacker.getItemInHand();
         boolean mymy = hasCustomEnchant(held, "MYMY");
@@ -562,6 +586,7 @@ public class DBSMPEconomy extends JavaPlugin implements Listener {
 
     @EventHandler
     public void onAprilDiamondStep(PlayerMoveEvent e) {
+        if (!aprilDiamondsEnabled) return;
         if (e.getTo() == null) return;
         if (e.getFrom().getBlockX() == e.getTo().getBlockX()
             && e.getFrom().getBlockY() == e.getTo().getBlockY()
@@ -914,7 +939,124 @@ public class DBSMPEconomy extends JavaPlugin implements Listener {
         p.openInventory(inv);
     }
 
+    private boolean isOneShotSword(ItemStack item) {
+        if (item == null || item.getType() != Material.DIAMOND_SWORD || !item.hasItemMeta()) return false;
+        ItemMeta meta = item.getItemMeta();
+        return meta.hasLore() && meta.getLore().contains(ChatColor.DARK_GRAY + "DBSMP:ONE_SHOT_SWORD");
+    }
+
+    private ItemStack oneShotSword() {
+        ItemStack sword = new ItemStack(Material.DIAMOND_SWORD);
+        ItemMeta meta = sword.getItemMeta();
+        meta.setDisplayName(ChatColor.DARK_RED + "ONE-SHOT SWORD");
+        meta.setLore(Arrays.asList(ChatColor.GRAY + "A legendary DBSMP crate reward", ChatColor.DARK_GRAY + "DBSMP:ONE_SHOT_SWORD"));
+        sword.setItemMeta(meta);
+        sword.addUnsafeEnchantment(Enchantment.DAMAGE_ALL, 5);
+        return sword;
+    }
+
+    private boolean baseCommand(Player p, String[] a) {
+        UUID id = p.getUniqueId(); load(id);
+        if (a.length == 0) {
+            Location base = savedBases.get(id);
+            if (base == null || base.getWorld() == null) { msg(p, "You have not saved a base. Use /base set."); return true; }
+            if (!base.getWorld().equals(p.getWorld())) { p.teleport(base); }
+            else p.teleport(base);
+            msg(p, "Teleported to your saved base."); return true;
+        }
+        if (a[0].equalsIgnoreCase("set")) {
+            savedBases.put(id, p.getLocation().clone()); save(id); msg(p, "Your base location has been saved!"); return true;
+        }
+        if (a[0].equalsIgnoreCase("delete")) {
+            savedBases.remove(id); save(id); msg(p, "Your saved base has been deleted."); return true;
+        }
+        if (a[0].equalsIgnoreCase("info")) {
+            Location base = savedBases.get(id);
+            if (base == null || base.getWorld() == null) msg(p, "No saved base. Use /base set.");
+            else msg(p, "Base: " + base.getWorld().getName() + " X:" + base.getBlockX() + " Y:" + base.getBlockY() + " Z:" + base.getBlockZ());
+            return true;
+        }
+        msg(p, "Usage: /base [set|delete|info]"); return true;
+    }
+
+    private boolean npcCommand(Player p, String[] a) {
+        if (a.length == 0 || a[0].equalsIgnoreCase("help")) {
+            msg(p, "/npc spawn [easy|normal|hard] or /npc remove"); return true;
+        }
+        if (a[0].equalsIgnoreCase("remove")) {
+            int removed = 0;
+            for (Map.Entry<UUID, UUID> entry : new HashMap<UUID, UUID>(battleNpcOwners).entrySet()) {
+                if (entry.getValue().equals(p.getUniqueId())) {
+                    for (World world : Bukkit.getWorlds()) {
+                        for (Entity entity : new ArrayList<Entity>(world.getEntities())) {
+                            if (entity.getUniqueId().equals(entry.getKey())) entity.remove();
+                        }
+                    }
+                    battleNpcOwners.remove(entry.getKey()); battleNpcRewards.remove(entry.getKey()); removed++;
+                }
+            }
+            msg(p, removed == 0 ? "You do not have a battle NPC active." : "Removed your " + removed + " battle NPC(s).");
+            return true;
+        }
+        if (!a[0].equalsIgnoreCase("spawn")) { msg(p, "Usage: /npc <spawn|remove>"); return true; }
+        int reward = 50; double health = 20.0; String difficulty = "NORMAL";
+        if (a.length >= 2) {
+            if (a[1].equalsIgnoreCase("easy")) { reward=25; health=16.0; difficulty="EASY"; }
+            else if (a[1].equalsIgnoreCase("hard")) { reward=150; health=40.0; difficulty="HARD"; }
+            else if (!a[1].equalsIgnoreCase("normal")) { msg(p, "Difficulty must be easy, normal, or hard."); return true; }
+        }
+        int active=0;
+        for (UUID owner : battleNpcOwners.values()) if (owner.equals(p.getUniqueId())) active++;
+        if (active >= 3) { msg(p, "You can only have 3 battle NPCs active at once. Use /npc remove."); return true; }
+        Location spawn = p.getLocation().clone().add(2.0, 0.0, 0.0);
+        Zombie zombie = (Zombie)p.getWorld().spawnEntity(spawn, EntityType.ZOMBIE);
+        zombie.setCustomName(ChatColor.RED + p.getName() + "'s " + difficulty + " Battle NPC");
+        zombie.setCustomNameVisible(true); zombie.setMaxHealth(health); zombie.setHealth(health);
+        zombie.setCanPickupItems(false);
+        if (zombie instanceof Creature) ((Creature)zombie).setTarget(p);
+        battleNpcOwners.put(zombie.getUniqueId(), p.getUniqueId()); battleNpcRewards.put(zombie.getUniqueId(), reward);
+        msg(p, "Spawned a " + difficulty.toLowerCase(Locale.ROOT) + " battle NPC. Defeat it for " + reward + " XP!");
+        return true;
+    }
+
+    @EventHandler
+    public void onBattleNpcDeath(EntityDeathEvent e) {
+        UUID npcId = e.getEntity().getUniqueId();
+        UUID ownerId = battleNpcOwners.remove(npcId);
+        Integer reward = battleNpcRewards.remove(npcId);
+        if (ownerId == null || reward == null) return;
+        e.getDrops().clear(); e.setDroppedExp(0);
+        Player killer = e.getEntity().getKiller();
+        if (killer != null) {
+            UUID winnerId = killer.getUniqueId();
+            load(winnerId); playerXp.put(winnerId, playerXp.get(winnerId) + reward); checkLevel(killer);
+            msg(killer, "Battle NPC defeated! You earned " + reward + " XP."); save(winnerId);
+        }
+    }
+
     private boolean featureCommand(CommandSender sender, String cmd, String[] a) {
+        if (cmd.equals("april")) {
+            if (!sender.isOp()) { msg(sender, "Only OPs can toggle April Fool's Diamonds."); return true; }
+            if (a.length != 1 || !(a[0].equalsIgnoreCase("on") || a[0].equalsIgnoreCase("off"))) { msg(sender, "Usage: /april <on|off>"); return true; }
+            aprilDiamondsEnabled = a[0].equalsIgnoreCase("on");
+            msg(sender, "April Fool's Diamond duplication is now " + (aprilDiamondsEnabled ? "ON" : "OFF") + "."); return true;
+        }
+        if (cmd.equals("base")) { if (!(sender instanceof Player)) { msg(sender, "Players only."); return true; } return baseCommand((Player)sender, a); }
+        if (cmd.equals("npc")) { if (!(sender instanceof Player)) { msg(sender, "Players only."); return true; } return npcCommand((Player)sender, a); }
+        if (cmd.equals("keyshop")) {
+            if (!(sender instanceof Player)) { msg(sender, "Players only."); return true; }
+            Player p=(Player)sender; UUID id=p.getUniqueId(); load(id);
+            final double keyPrice=25000.0;
+            if (a.length==0 || a[0].equalsIgnoreCase("info")) { msg(p, "Crate Key Shop: 1 key = $25,000. Use /keyshop buy [amount]. You have "+crateKeys.get(id)+" keys."); return true; }
+            if (a[0].equalsIgnoreCase("buy")) {
+                int count=1; if(a.length>=2) { try { count=Integer.parseInt(a[1]); } catch(Exception ex) { msg(p,"Enter a whole number of keys."); return true; } }
+                if(count<1 || count>64) { msg(p,"You can buy 1-64 keys at a time."); return true; }
+                double cost=keyPrice*count; if(balances.get(id)<cost) { msg(p,"You need $"+money(cost)+" to buy "+count+" keys."); return true; }
+                balances.put(id,balances.get(id)-cost); crateKeys.put(id,crateKeys.get(id)+count); save(id);
+                msg(p,"Purchased "+count+" crate key(s) for $"+money(cost)+". Use /crate open."); return true;
+            }
+            msg(p,"Usage: /keyshop [info|buy [amount]]"); return true;
+        }
         if (cmd.equals("owner")) { if (sender instanceof Player) openOwnerMenu((Player)sender); else msg(sender,"Players only."); return true; }
         if (cmd.equals("daily")) {
             if (!(sender instanceof Player)) return true; Player p=(Player)sender; UUID id=p.getUniqueId(); load(id);
@@ -940,7 +1082,7 @@ public class DBSMPEconomy extends JavaPlugin implements Listener {
         }
         if (cmd.equals("level") || cmd.equals("playtime")) { if(!(sender instanceof Player))return true; Player p=(Player)sender;load(p.getUniqueId()); if(cmd.equals("level"))msg(p,"Level "+playerLevels.get(p.getUniqueId())+" | XP "+playerXp.get(p.getUniqueId())+"/"+(playerLevels.get(p.getUniqueId())*100)); else msg(p,"Playtime: "+(playMinutes.get(p.getUniqueId())/60)+"h "+(playMinutes.get(p.getUniqueId())%60)+"m"); return true; }
         if (cmd.equals("quest")) { if(!(sender instanceof Player))return true; Player p=(Player)sender;load(p.getUniqueId()); int k=questKills.get(p.getUniqueId()); msg(p,"Daily quest: Get 3 player kills. Progress: "+Math.min(k,3)+"/3. Reward: $10,000 and 100 XP."); if(k>=3){msg(p,"Quest already completed today or awaiting reset.");} return true; }
-        if (cmd.equals("crate")) { if(!(sender instanceof Player))return true; Player p=(Player)sender;UUID id=p.getUniqueId();load(id); if(a.length==1&&a[0].equalsIgnoreCase("key")){crateKeys.put(id,crateKeys.get(id)+1);save(id);msg(p,"You received 1 crate key.");return true;} if(a.length==0||a[0].equalsIgnoreCase("open")){if(crateKeys.get(id)<=0){msg(p,"You need a crate key. Use /crate key if enabled by staff.");return true;}crateKeys.put(id,crateKeys.get(id)-1);int roll=new Random().nextInt(4);if(roll==0){balances.put(id,balances.get(id)+10000);msg(p,"Crate reward: $10,000!");}else if(roll==1){giveRewardItems(p,new ItemStack(Material.DIAMOND,8));msg(p,"Crate reward: 8 diamonds!");}else if(roll==2){playerXp.put(id,playerXp.get(id)+100);checkLevel(p);msg(p,"Crate reward: 100 XP!");}else{giveRewardItems(p,new ItemStack(Material.GOLDEN_APPLE,3));msg(p,"Crate reward: 3 golden apples!");}save(id);return true;}msg(p,"Usage: /crate [open|key]");return true; }
+        if (cmd.equals("crate")) { if(!(sender instanceof Player))return true; Player p=(Player)sender;UUID id=p.getUniqueId();load(id); if(a.length==1&&a[0].equalsIgnoreCase("key")){if(!p.isOp()){msg(p,"Use /keyshop to buy keys.");return true;}crateKeys.put(id,crateKeys.get(id)+1);save(id);msg(p,"Staff granted you 1 crate key.");return true;} if(a.length==0||a[0].equalsIgnoreCase("open")){if(crateKeys.get(id)<=0){msg(p,"You need a crate key. Visit /keyshop.");return true;}crateKeys.put(id,crateKeys.get(id)-1);Random random=new Random();if(random.nextInt(1000000000)==0){giveRewardItems(p,oneShotSword());msg(p,ChatColor.LIGHT_PURPLE+"ULTRA RARE! You pulled the ONE-SHOT SWORD! (1 in 1,000,000,000)");Bukkit.broadcastMessage(ChatColor.GOLD+p.getName()+" pulled the legendary ONE-SHOT SWORD!");}else{int roll=random.nextInt(4);if(roll==0){balances.put(id,balances.get(id)+10000);msg(p,"Crate reward: $10,000!");}else if(roll==1){giveRewardItems(p,new ItemStack(Material.DIAMOND,8));msg(p,"Crate reward: 8 diamonds!");}else if(roll==2){playerXp.put(id,playerXp.get(id)+100);checkLevel(p);msg(p,"Crate reward: 100 XP!");}else{giveRewardItems(p,new ItemStack(Material.GOLDEN_APPLE,3));msg(p,"Crate reward: 3 golden apples!");}}save(id);return true;}msg(p,"Usage: /crate [open|key]");return true; }
         if (cmd.equals("sc")) { if(!(sender instanceof Player)||!sender.isOp()){msg(sender,"Only OP staff can use staff chat.");return true;} if(a.length==0){msg(sender,"Usage: /sc <message>");return true;} String message=ChatColor.DARK_RED+"[STAFF] "+ChatColor.RED+sender.getName()+ChatColor.GRAY+": "+String.join(" ",a);for(Player pl:Bukkit.getOnlinePlayers())if(pl.isOp())pl.sendMessage(message);return true; }
         if (cmd.equals("broadcast")) { if(!sender.isOp()){msg(sender,"Only OPs can broadcast.");return true;} if(a.length==0){msg(sender,"Usage: /broadcast <message>");return true;} Bukkit.broadcastMessage(ChatColor.GOLD+"[DBSMP] "+ChatColor.YELLOW+String.join(" ",a));return true; }
         if (cmd.equals("tempban")) { if(!sender.isOp()){msg(sender,"Only OPs can use timed bans.");return true;} if(a.length<2){msg(sender,"Usage: /tempban <player> <duration> [reason]");return true;} long duration=parseDuration(a[1]); if(duration<0){msg(sender,"Invalid duration. Use 10m, 2h, 7d, or 1w.");return true;} OfflinePlayer target=Bukkit.getOfflinePlayer(a[0]); Date expiry=new Date(System.currentTimeMillis()+duration); String reason=a.length>2?String.join(" ",Arrays.copyOfRange(a,2,a.length)):"Temporary DBSMP ban"; Bukkit.getBanList(BanList.Type.NAME).addBan(a[0],reason,expiry,sender.getName()); Player onlineTarget=online(a[0]); if(onlineTarget!=null)onlineTarget.kickPlayer(ChatColor.RED+"Temporarily banned from DBSMP.\nReason: "+reason+"\nExpires: "+expiry.toString()); msg(sender,a[0]+" banned until "+expiry.toString()+".");return true; }
