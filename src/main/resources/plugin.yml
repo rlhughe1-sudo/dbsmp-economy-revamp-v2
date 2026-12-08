@@ -83,7 +83,31 @@ commands:
   april:
     description: Toggle April Fool's Diamond duplication
     usage: /april <on|off>
+  redeem:
+    description: Redeem DBSMP reward codes
+    usage: /redeem <code>
+  inv:
+    description: View your inventory
+    usage: /inv
+  inventory:
+    description: View your inventory
+    usage: /inventory
 permissions:
   dbsmp.admin:
     description: Allows economy administration
+    default: op
+  dbsmp.reveal.owner:
+    description: Allows the owner nametag
+    default: op
+  dbsmp.reveal.coowner:
+    description: Allows the co-owner nametag
+    default: op
+  dbsmp.reveal.admin:
+    description: Allows the admin nametag
+    default: op
+  dbsmp.reveal.mod:
+    description: Allows the moderator nametag
+    default: op
+  dbsmp.reveal.off:
+    description: Allows disabling the staff nametag
     default: op
